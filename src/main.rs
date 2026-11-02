@@ -34,12 +34,16 @@ fn main() -> std::io::Result<()> {
     let metadata = output_file.metadata()?;
     println!("Is output file exists? {:?}", metadata.is_file());
 
+    let mut buffer = [0; 10000];
+    loop {
 
-    let mut buffer = Vec::new();
-    let if_bytes = input_file.read_to_end(&mut buffer)?;
-    println!("Bytes in input file: {}", if_bytes);
+        let if_bytes = input_file.read(&mut buffer)?;
+        if if_bytes == 0 {
+            break;
+        }
 
-    output_file.write_all(&buffer)?;
+        output_file.write_all(&buffer[..if_bytes])?;
+    }
 
     Ok(())
 }
