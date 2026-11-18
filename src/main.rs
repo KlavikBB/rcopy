@@ -1,8 +1,19 @@
 use std::env;
-use std::io::{Error, ErrorKind};
-use std::io::prelude::*;
+use std::fs;
 use std::fs::File;
 use std::fs::OpenOptions;
+use std::io::prelude::*;
+use std::io::{Error, ErrorKind};
+use std::mem::drop;
+
+fn delete_file(file: File, file_path: &String, error: Error) -> std::io::Result<()> {
+    drop(file);
+    match fs::remove_file(&file_path) {
+        Ok(_) => (),
+        Err(v) => eprintln!("{}", v),
+    };
+    return Err(error);
+}
 
 fn main() -> std::io::Result<()> {
     let mut args = env::args();
@@ -13,7 +24,12 @@ fn main() -> std::io::Result<()> {
     };
     let output_file_path = match args.next() {
         Some(v) => v,
-        None => return Err(Error::new(ErrorKind::InvalidInput, "missing destination file operand")),
+        None => {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "missing destination file operand",
+            ));
+        }
     };
     match args.next() {
         Some(_) => return Err(Error::new(ErrorKind::InvalidInput, "too many arguments")),
@@ -25,25 +41,36 @@ fn main() -> std::io::Result<()> {
     println!("Len of input file: {:?}", metadata.len());
 
     let mut output_file = match OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(output_file_path) {
-                    Ok(v) => v,
-                    Err(v) => return Err(v),
+        .write(true)
+        .create_new(true)
+        .open(&output_file_path)
+    {
+        Ok(v) => v,
+        Err(v) => return Err(v),
     };
-    let metadata = output_file.metadata()?;
-    println!("Is output file exists? {:?}", metadata.is_file());
 
     let mut buffer = [0; 10000];
     loop {
-
-        let if_bytes = input_file.read(&mut buffer)?;
-        if if_bytes == 0 {
-            break;
+        match input_file.read(&mut buffer) {
+            Ok(v) => {
+                if v == 0 {
+                    break;
+                } else {
+                    match output_file.write_all(&buffer[..v]) {
+                        Ok(_) => continue,
+                        Err(v) => return delete_file(output_file, &output_file_path, v),
+                    };
+                }
+            }
+            Err(v) => return delete_file(output_file, &output_file_path, v),
         }
-
-        output_file.write_all(&buffer[..if_bytes])?;
     }
 
-    Ok(())
+    match output_file.sync_all() {
+        Ok(_) => {
+            println!("File copied successfully");
+            return Ok(());
+        }
+        Err(v) => return delete_file(output_file, &output_file_path, v),
+    }
 }
