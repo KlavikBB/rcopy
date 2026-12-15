@@ -26,7 +26,13 @@ fn copy(input: &mut impl Read, output: &mut impl Write) -> std::io::Result<()> {
                     output.write_all(&buffer[..v])?;
                 }
             }
-            Err(v) => return Err(v),
+            Err(v) => {
+                if v.kind() == ErrorKind::Interrupted {
+                    continue;
+                } else {
+                    return Err(v);
+                }
+            }
         }
     }
 }

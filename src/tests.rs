@@ -66,6 +66,20 @@ impl Write for PartialWriter {
     }
 }
 
+pub struct InterruptedReader {
+    attempts: usize,
+}
+
+impl Read for InterruptedReader {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        self.attempts += 1;
+        if self.attempts > 3 {
+            return Ok(0);
+        }
+        Err(Error::new(ErrorKind::Interrupted, "interrupt test error"))
+    }
+}
+
 #[test]
 fn test_copy_empty() {
     let mut buff = Cursor::new(vec![0; 0]);
@@ -167,4 +181,13 @@ fn test_copy_partial_writes() {
 
     assert_eq!(copy(&mut buff, &mut vec).is_ok(), true);
     assert_eq!(buff.get_ref(), &vec.buf);
+}
+
+#[test]
+fn test_copy_interrupted_read() {
+    let mut buff = InterruptedReader { attempts: 0 };
+    let mut vec = Vec::new();
+
+    assert_eq!(copy(&mut buff, &mut vec).is_ok(), true);
+    assert_eq!(buff.attempts, 4)
 }
