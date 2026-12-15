@@ -1,6 +1,6 @@
 use super::*;
-use std::io::Cursor;
-use std::io::ErrorKind;
+use std::cmp;
+use std::{io::Cursor, vec};
 
 pub struct FailingReader {}
 
@@ -29,6 +29,22 @@ impl Write for FailingFlushWriter {
     }
     fn flush(&mut self) -> Result<(), Error> {
         Err(Error::new(ErrorKind::Other, "flush test error"))
+    }
+}
+
+pub struct PartialReader {
+    pos: usize,
+    buf: Vec<u8>,
+}
+
+impl Read for PartialReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let readble_lim = 1;
+        let mut readble = cmp::min(buf.len(), self.buf.len() - self.pos);
+        readble = cmp::min(readble, readble_lim);
+        buf[0..readble].copy_from_slice(&self.buf[self.pos..self.pos + readble]);
+        self.pos = self.pos + readble;
+        Ok(readble)
     }
 }
 
@@ -112,4 +128,16 @@ fn test_copy_flush_error() {
     let res = copy(&mut buff, &mut vec).unwrap_err();
     assert_eq!(res.to_string(), "flush test error");
     assert_eq!(res.kind(), ErrorKind::Other);
+}
+
+#[test]
+fn test_copy_partial_reads() {
+    let mut buff = PartialReader {
+        pos: 0,
+        buf: vec![0, 1, 255, 128, 42, 17],
+    };
+    let mut vec = Vec::new();
+
+    assert_eq!(copy(&mut buff, &mut vec).is_ok(), true);
+    assert_eq!(buff.buf, vec);
 }
